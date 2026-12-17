@@ -1,35 +1,67 @@
 # Precision Locational Damage NG
 
-You can build a project with CMake by using the following steps.
+PLD is a native SKSE plugin for melee contacts reported by [Precision](https://www.nexusmods.com/skyrimspecialedition/mods/72347). Version 3.0.0 is a test build. Use a separate mod-manager profile until you have verified gameplay.
 
-First, make sure you have installed CMake on your system. If not,
-you can download it from the official website and follow the instructions provided 
-there for your specific operating system.
+## Installation
 
-To build a CMake project, you need a `CMakeLists.txt` file which directs the build process. 
-This should already be present if you have a `CMake-based` project.
+1. Install [SKSE](https://skse.silverlock.org/) for your exact game executable, a matching [Address Library](https://www.nexusmods.com/skyrimspecialedition/mods/32444) and a working Precision build with API v4.
+2. Install **one** ZIP. For a fresh setup use the main ZIP and enable `PrecisionLocationalDamage.esp`. Damage and temporary debuffs work immediately without a menu or separate addon. For an existing Humanoid setup, use the **framework-only** ZIP and keep the existing ESP and YAML files. In both cases the new DLL must win the conflict.
+3. For in-game controls, install [SKSE Menu Framework 3](https://www.nexusmods.com/skyrimspecialedition/mods/120352) and its requirements. Open its control panel and select **Precision Locational Damage**.
+4. Leave **Addon defaults** selected for automatic behavior. Framework-only users with no addons can choose **Profiles → Balanced humanoid → Apply changes** for damage alone. Switching to framework-only requires removing the main package's Baseline.yaml. Keep the ESP if a save or addon still uses it.
 
-Here's the general process:
-1. install required packages and libs using `vcpkg` json file
-2. Open a command prompt/terminal and navigate to your project directory.
+## Out-of-the-box effects
 
-3. Create a new directory (usually build) and move into this directory (Because it is a good practice to do an "out-of-source" build rather than build in your source directory):
+| Region | Damage | Trigger | Temporary effect |
+| --- | ---: | --- | --- |
+| Head | 1.10× | Mace or warhammer power attack | Slower magicka and shout recovery for 20 seconds |
+| Neck | 1.10× | Bladed power attack | Bleeding for 40 seconds at 3 damage per second |
+| Torso | 1.00× | Critical hit | Increased incoming damage for 15 seconds |
+| Arms | 0.90× | Power attack | Chance of slower attacks for 15 seconds |
+| Legs | 0.90× | Power attack | Chance to stagger a non-player target |
+| Tail | 0.85× | Power attack | Reduced movement speed for 10 seconds |
 
-    ```shell
-    mkdir build
-    ```
+These are the baseline spell settings. The game's conditions and other mods affect actual outcomes. Blocked hits skip baseline spells. Existing addon rules take precedence per node, so Humanoid keeps its own neck trigger. A spell-only addon such as Wounds receives the baseline damage where no explicit multiplier exists, without an extra baseline spell.
 
-4. Run cmake `{options} .` from this directory
+Wounds - Some Improvements is optional. PLD casts eligible addon spells. The addon controls injuries and which actors receive them. PLD adds no injury system or save records.
 
-    ```shell
-    cmake . -DCMAKE_TOOLCHAIN_FILE=path/to/vcpkg/scripts/buildsystems/vcpkg
-    ```
+## Menu
 
-After running cmake, run `cmake --build .` to actually build your project. 
-You can use `--config Release` to specify a build type.
+| Page | Controls |
+| --- | --- |
+| General | Target groups, damage scales, spell switches, dodge and block protection |
+| Body regions | Base damage, armored damage and spells for each region |
+| Weapons | Spell eligibility by weapon category, including unarmed |
+| Addons | Silence one file's spells and inspect all loaded rules |
+| Profiles | Addon defaults, Balanced preset and three editable slots |
+| Diagnostics | Session counters for modifiers, spell casts and protected dodges |
 
-5. build with cmake profile `DLL` file for SKSE
+**Apply changes** activates the entire draft across characters. **Revert draft** discards unapplied changes. Saving a slot overwrites that slot. Loading a slot previews it until Apply. Restart Skyrim after changing addon files.
 
-    ```shell
-    cmake --build . --config Release/Debug
-    ```
+Profile files live under `PrecisionLocationalDamage` in your SKSE log directory. Back up `Active.yaml` and `Profile 1.yaml` through `Profile 3.yaml` before clearing logs. Invalid active settings fall back to addon defaults at startup. Saved settings work without the menu framework.
+
+## Troubleshooting
+
+- **DLL rejected** — Inspect `skse64.log` for the specific plugin. Verify runtime, SKSE, Address Library and Precision versions.
+- **Missing menu or no changes** — Check `PrecisionLocationalDamage.log` for registered callbacks, framework exports, active nodes and invalid rules. Try Balanced on an ordinary humanoid melee hit. Projectiles are outside PLD.
+- **Overlapping effects** — Humanoid and Wounds can both trigger. Mute an individual source on Addons to keep just its damage.
+- **Compacted ESP** — Update local FormIDs in its YAML. PLD cannot infer remapped records.
+- **Rollback** — Disable this test package and restore the previous DLL. Keep addon data in place.
+
+## Development
+
+Use x64 developer PowerShell with MSVC supporting C++23, Windows SDK, Ninja, CMake 3.25+ and a bootstrapped vcpkg checkout at the baseline in `vcpkg.json`. Set `VCPKG_ROOT` to that checkout.
+
+```powershell
+cmake --preset release
+cmake --build --preset release --parallel 6
+ctest --preset release
+./scripts/package.ps1
+```
+
+The script creates main and framework-only ZIPs, source ZIP, symbols and checksums in `build/dist`. Compilation never deploys to Skyrim. Never install the entire build directory. The simulated menu host under `build/release/fixtures` is for automated tests only.
+
+Debug and symbols presets use separate build directories. For standalone core tests, configure a separate build with `-DPLD_PLUGIN=OFF`.
+
+See the [configuration reference](docs/Configuration.md), [engineering and test guide](docs/Engineering.md) and [changelog](CHANGELOG.md).
+
+Based on the original PLD work by Onvil and Team Blackout. Maintained by madophine. Thanks to Precision, SKSE, CommonLib, SKSE Menu Framework and IFrame Generator contributors. Keep the dependency notices and corresponding sources available with releases.

@@ -1,174 +1,99 @@
-# It's recommended to set a minimum CMake version.
-# If you use CMake features from higher versions, update this to match.
-cmake_minimum_required(VERSION 3.21)
-
-# Set your project name. This will be the name of your SKSE .dll file.
-project(
-        PrecisionLocationalDamage
-        VERSION 2.0.0
-        LANGUAGES CXX
-)
-
-# If you're not using a mod manager, you probably want the SKSE plugin to go
-# inside of your Skyrim "Data" folder.
-#
-# To do this automatically, set the `SKYRIM_FOLDER` environment variable
-# to the path of your Skyrim Special Edition folder
-if (DEFINED ENV{SKYRIM_FOLDER} AND IS_DIRECTORY "$ENV{SKYRIM_FOLDER}/Data")
-    set(OUTPUT_FOLDER "$ENV{SKYRIM_FOLDER}/Data")
-endif ()
-
-# If you're using Mod Organizer 2 or Vortex, you might want this to go inside
-# of your "mods" folder, inside of a subfolder named "<your mod>".
-#
-# To do this automatically, set the `SKYRIM_MODS_FOLDER` environment variable
-# to the path of your "mods" folder
-if (DEFINED ENV{SKYRIM_MODS_FOLDER} AND IS_DIRECTORY "$ENV{SKYRIM_MODS_FOLDER}")
-    set(OUTPUT_FOLDER "$ENV{SKYRIM_MODS_FOLDER}/${PROJECT_NAME}")
-endif ()
-
-# Otherwise, you can set OUTPUT_FOLDER to any place you'd like :)
-# set(OUTPUT_FOLDER "C:/path/to/any/folder")
-
-# out-of-source builds only (include guards)
-if (${PROJECT_SOURCE_DIR} STREQUAL ${PROJECT_BINARY_DIR})
-    message(FATAL_ERROR "In-source builds are not allowed.")
-endif ()
-
-# Setup your SKSE plugin as an SKSE plugin!
-add_definitions(-DUNICODE -D_UNICODE)
-add_compile_options("$<$<C_COMPILER_ID:MSVC>:/utf-8>")
-add_compile_options("$<$<CXX_COMPILER_ID:MSVC>:/utf-8>")
-set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/bin")
-
-# Release optimization flag, turned off for debugging
-set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} -O0")
-set(CMAKE_C_FLAGS_RELEASE "${CMAKE_C_FLAGS_RELEASE} -O0")
-
-
-file(GLOB SOURCE_FILES "src/*.cpp" "src/*.h")
-
-include(GNUInstallDirs)
+cmake_minimum_required(VERSION 3.25)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/vcpkg.json")
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/vcpkg.json" manifest)
+string(JSON version GET "${manifest}" version-string)
+project(PrecisionLocationalDamage VERSION ${version} LANGUAGES CXX)
+include(CTest)
+set(CMAKE_POLICY_DEFAULT_CMP0135 NEW)
 include(FetchContent)
-
-set(SPDLOG_INSTALL ON)
-
-# in-place configuration
-source_group(
-        TREE
-        ${CMAKE_CURRENT_SOURCE_DIR}
-        FILES
-        ${SOURCE_FILES}
-)
-
-#FetchContent_Declare(
-#        fmt
-#        GIT_REPOSITORY https://github.com/fmtlib/fmt.git
-#        GIT_TAG master
-#        OVERRIDE_FIND_PACKAGE
-#)
-#FetchContent_MakeAvailable(fmt)
-#find_package(fmt CONFIG REQUIRED)
-
-#find_package(boost-algorithm CONFIG REQUIRED)
-#find_package(rapidxml CONFIG REQUIRED)
-find_package(spdlog CONFIG REQUIRED)
+option(PLD_PLUGIN "Build the Windows SKSE DLL" ON)
+set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
 find_package(yaml-cpp CONFIG REQUIRED)
-find_package(nlohmann_json CONFIG REQUIRED)
+add_library(pld_core STATIC src/Rules.cpp src/Config.cpp)
+target_include_directories(pld_core PUBLIC src)
+target_link_libraries(pld_core PRIVATE yaml-cpp::yaml-cpp)
+if(MSVC)
+    target_compile_options(pld_core PRIVATE /W4 /permissive- /utf-8)
+endif()
+if(BUILD_TESTING)
+    find_package(Catch2 3 CONFIG REQUIRED)
+    add_executable(pld_tests tests/Tests.cpp)
+    target_compile_definitions(pld_tests PRIVATE PLD_PACKAGE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/package")
+    target_link_libraries(pld_tests PRIVATE pld_core Catch2::Catch2WithMain)
+    add_test(NAME regressions COMMAND pld_tests)
+    add_executable(pld_check tests/Check.cpp)
+    target_link_libraries(pld_check PRIVATE pld_core)
+endif()
+if(NOT PLD_PLUGIN)
+    return()
+endif()
+set(ENABLE_SKYRIM_VR OFF CACHE BOOL "")
+set(BUILD_TESTS OFF CACHE BOOL "")
+set(CMAKE_DISABLE_FIND_PACKAGE_commonlib-shared ON)
+set(COMMONLIB_ENABLE_IPO OFF CACHE BOOL "")
+# PLD installs no trampoline patches.
+set(SKSE_SUPPORT_PATCH_SAFETY OFF CACHE BOOL "")
+FetchContent_Declare(commonlibsse
+    GIT_REPOSITORY https://github.com/alandtse/CommonLibSSE-NG.git
+    GIT_TAG 97305fa8b05d74f30ed8e53e584954b727f67629
+    GIT_SUBMODULES "")
+FetchContent_Declare(menu_api
+    GIT_REPOSITORY https://github.com/QTR-Modding/SKSE-Menu-Framework-3-API.git
+    GIT_TAG 1dcb70179076aae4ab626f43c5baab2735ca5877)
+FetchContent_MakeAvailable(commonlibsse menu_api)
+include("${commonlibsse_SOURCE_DIR}/cmake/CommonLibSSE.cmake")
+add_commonlibsse_plugin(${PROJECT_NAME} AUTHOR "madophine"
+    SOURCES src/main.cpp src/Combat.cpp src/Menu.cpp)
+target_link_libraries(${PROJECT_NAME} PRIVATE pld_core)
+target_include_directories(${PROJECT_NAME} SYSTEM PRIVATE "${menu_api_SOURCE_DIR}")
+target_precompile_headers(${PROJECT_NAME} PRIVATE src/PCH.h)
+target_compile_options(${PROJECT_NAME} PRIVATE /W4 /utf-8 /permissive- /bigobj /Zc:preprocessor /Zc:__cplusplus)
+install(TARGETS ${PROJECT_NAME} RUNTIME DESTINATION SKSE/Plugins)
+install(FILES README.md LICENSE CHANGELOG.md DESTINATION "docs/PLD")
+install(FILES "${commonlibsse_SOURCE_DIR}/COPYING.txt" DESTINATION "docs/PLD" RENAME CommonLib-LICENSE.txt)
+install(FILES "${menu_api_SOURCE_DIR}/LICENSE" DESTINATION "docs/PLD" RENAME MenuAPI-LICENSE.txt)
 
-FetchContent_Declare(
-        CommonLibSSE
-        GIT_REPOSITORY https://github.com/CharmedBaryon/CommonLibSSE-NG.git
-        GIT_TAG main
-        OVERRIDE_FIND_PACKAGE
-)
-FetchContent_MakeAvailable(CommonLibSSE)
-include(${CommonLibSSE_SOURCE_DIR}/cmake/CommonLibSSE.cmake) # for the add_commonlibsse_plugin to work
 
-add_commonlibsse_plugin(
-        ${PROJECT_NAME}
-        SOURCES
-        ${headers}
-        ${SOURCE_FILES}
-)
-
-target_link_libraries(
-        ${PROJECT_NAME}
-        PRIVATE
-        fmt::fmt
-        spdlog::spdlog
-        yaml-cpp::yaml-cpp
-        CommonLibSSE::CommonLibSSE
-)
-
-target_compile_options(
-        ${PROJECT_NAME}
-        PRIVATE
-        /W0
-        /utf-8
-        /MP
-        /await
-        /permissive-
-        /Zc:alignedNew
-        /Zc:auto
-        /Zc:__cplusplus
-        /Zc:externC
-        /Zc:externConstexpr
-        /Zc:forScope
-        /Zc:hiddenFriend
-        /Zc:implicitNoexcept
-        /Zc:lambda
-        /Zc:noexceptTypes
-        /Zc:preprocessor
-        /Zc:referenceBinding
-        /Zc:rvalueCast
-        /Zc:sizedDealloc
-        /Zc:strictStrings
-        /Zc:ternary
-        /Zc:threadSafeInit
-        /Zc:trigraphs
-        /Zc:wchar_t
-        /wd4200 # nonstandard extension used : zero-sized array in struct/union
-)
-
-target_compile_features(
-        ${PROJECT_NAME}
-        PRIVATE
-        cxx_std_23
-) # <--- use C++23 standard
-
-target_precompile_headers(
-        ${PROJECT_NAME}
-        PRIVATE
-        src/PCH.h
-) # <--- PCH.h is required!
-
-# When your SKSE .dll is compiled, this will automatically copy the .dll into your mods folder.
-# Only works if you configure DEPLOY_ROOT above (or set the SKYRIM_MODS_FOLDER environment variable)
-if (DEFINED OUTPUT_FOLDER)
-    # If you specify an <OUTPUT_FOLDER> (including via environment variables)
-    # then we'll copy your mod files into Skyrim or a mod manager for you!
-
-    # Copy the SKSE plugin .dll files into the SKSE/Plugins/ folder
-    set(DLL_FOLDER "${OUTPUT_FOLDER}/SKSE/Plugins")
-
-    message(STATUS "SKSE plugin output folder: ${DLL_FOLDER}")
-
-    add_custom_command(
-            TARGET "${PROJECT_NAME}"
-            POST_BUILD
-            COMMAND "${CMAKE_COMMAND}" -E make_directory "${DLL_FOLDER}"
-            COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:${PROJECT_NAME}>" "${DLL_FOLDER}/$<TARGET_FILE_NAME:${PROJECT_NAME}>"
-            VERBATIM
-    )
-
-    # If you perform a "Debug" build, also copy .pdb file (for debug symbols)
-    if (CMAKE_BUILD_TYPE STREQUAL "Debug")
-        add_custom_command(
-                TARGET "${PROJECT_NAME}"
-                POST_BUILD
-                COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_PDB_FILE:${PROJECT_NAME}>" "${DLL_FOLDER}/$<TARGET_PDB_FILE_NAME:${PROJECT_NAME}>"
-                VERBATIM
-        )
-    endif ()
-endif ()
+install(FILES "${commonlibsse_SOURCE_DIR}/EXCEPTIONS.md" DESTINATION "docs/PLD")
+if(BUILD_TESTING)
+    add_executable(pld_address_check tests/AddressCheck.cpp)
+    target_compile_definitions(pld_address_check PRIVATE ENABLE_COMMONLIBSSE_TESTING=1)
+    target_compile_options(pld_address_check PRIVATE /utf-8 /Zc:preprocessor /Zc:__cplusplus /permissive-)
+    target_link_libraries(pld_address_check PRIVATE CommonLibSSE::CommonLibSSE)
+endif()
+target_compile_options(${PROJECT_NAME} PRIVATE $<$<CONFIG:Release>:/Zi>)
+target_link_options(${PROJECT_NAME} PRIVATE $<$<CONFIG:Release>:/DEBUG:FULL>
+    $<$<CONFIG:Release>:/OPT:REF> $<$<CONFIG:Release>:/OPT:ICF> "/PDBALTPATH:%_PDB%")
+if(BUILD_TESTING)
+    add_executable(pld_plugin_check tests/PluginCheck.cpp)
+    target_compile_definitions(pld_plugin_check PRIVATE PLD_MAJOR=${PROJECT_VERSION_MAJOR}
+        PLD_MINOR=${PROJECT_VERSION_MINOR} PLD_PATCH=${PROJECT_VERSION_PATCH})
+    add_test(NAME skse_metadata COMMAND pld_plugin_check $<TARGET_FILE:${PROJECT_NAME}>)
+endif()
+FetchContent_GetProperties(commonlib_shared)
+if(commonlib_shared_SOURCE_DIR)
+    install(FILES "${commonlib_shared_SOURCE_DIR}/LICENSE" DESTINATION docs/PLD RENAME Shared-LICENSE.txt)
+    install(FILES "${commonlib_shared_SOURCE_DIR}/EXCEPTIONS" DESTINATION docs/PLD RENAME Shared-EXCEPTIONS.txt)
+endif()
+foreach(dep IN ITEMS yaml-cpp spdlog directxtk directxmath rapidcsv xbyak)
+    install(FILES "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/share/${dep}/copyright"
+        DESTINATION docs/PLD RENAME "${dep}-LICENSE.txt")
+endforeach()
+install(FILES docs/Configuration.md docs/Engineering.md DESTINATION docs/PLD)
+if(BUILD_TESTING)
+    find_package(spdlog CONFIG REQUIRED)
+    add_library(pld_menu_fixture SHARED tests/MenuFixture.cpp)
+    set_target_properties(pld_menu_fixture PROPERTIES OUTPUT_NAME SKSEMenuFramework
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/fixtures")
+    add_executable(pld_menu_check tests/MenuCheck.cpp src/Menu.cpp)
+    set_target_properties(pld_menu_check PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/fixtures")
+    foreach(target IN ITEMS pld_menu_fixture pld_menu_check)
+        target_include_directories(${target} SYSTEM PRIVATE "${menu_api_SOURCE_DIR}")
+        target_compile_definitions(${target} PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+        target_compile_options(${target} PRIVATE /permissive- /utf-8 /Zc:preprocessor /Zc:__cplusplus)
+    endforeach()
+    target_link_libraries(pld_menu_check PRIVATE pld_core pld_menu_fixture spdlog::spdlog Catch2::Catch2WithMain)
+    add_test(NAME menu_integration COMMAND pld_menu_check)
+endif()

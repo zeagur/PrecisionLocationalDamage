@@ -375,6 +375,7 @@ namespace PRECISION_API
 	[[nodiscard]] inline void* RequestPluginAPI(const InterfaceVersion a_interfaceVersion = InterfaceVersion::V4)
 	{
 		auto pluginHandle = REX::W32::GetModuleHandleA("Precision.dll");
+		if (!pluginHandle) return nullptr;
 		_RequestPluginAPI requestAPIFunction = (_RequestPluginAPI)GetProcAddress(pluginHandle, "RequestPluginAPI");
 		if (requestAPIFunction) {
 			return requestAPIFunction(a_interfaceVersion);

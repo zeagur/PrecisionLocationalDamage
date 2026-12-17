@@ -1,0 +1,34 @@
+# Fallback for uncovered nodes. Addon rules take precedence.
+- nodeNames: "NPC Head [Head]"
+  damageMult: 1.1
+  spell: "PrecisionLocationalDamage.esp|0xD62"
+  weaponKeywords: ["Skyrim.esm|0x1E714", "Skyrim.esm|0x6D930"]
+  spellOnlyPowerAttacks: true
+
+- nodeNames: "NPC Neck [Neck]"
+  damageMult: 1.1
+  spell: "PrecisionLocationalDamage.esp|0x12C5"
+  weaponKeywords: ["Skyrim.esm|0x6D932", "Skyrim.esm|0x1E713", "Skyrim.esm|0x6D931", "Skyrim.esm|0x1E711", "Skyrim.esm|0x1E712"]
+  spellOnlyPowerAttacks: true
+
+- nodeNames: ["NPC COM [COM ]", "NPC Spine [Spn0]", "NPC Spine1 [Spn1]", "NPC Spine2 [Spn2]"]
+  damageMult: 1.0
+  spell: "PrecisionLocationalDamage.esp|0x12C9"
+  spellOnlyCriticalHits: true
+
+- nodeNames: ["NPC L UpperArm [LUar]", "NPC L Forearm [LLar]", "NPC L Hand [LHnd]",
+              "NPC R UpperArm [RUar]", "NPC R Forearm [RLar]", "NPC R Hand [RHnd]"]
+  damageMult: 0.9
+  spell: "PrecisionLocationalDamage.esp|0x12CD"
+  spellOnlyPowerAttacks: true
+
+- nodeNames: ["NPC L Thigh [LThg]", "NPC L Calf [LClf]", "NPC L Foot [Lft ]",
+              "NPC R Thigh [RThg]", "NPC R Calf [RClf]", "NPC R Foot [Rft ]"]
+  damageMult: 0.9
+  spell: "PrecisionLocationalDamage.esp|0x12D0"
+  spellOnlyPowerAttacks: true
+
+- nodeNames: [TailBone01, TailBone02, TailBone03, TailBone04, TailBone05]
+  damageMult: 0.85
+  spell: "PrecisionLocationalDamage.esp|0x12D1"
+  spellOnlyPowerAttacks: true
