@@ -12,7 +12,7 @@ namespace pld
 	}
 }
 
-TEST_CASE("Menu registers six pages and stages edits until Apply")
+TEST_CASE("Menu registers seven pages and stages edits until Apply")
 {
 	using namespace pld;
 	auto& host = runtime();
@@ -29,6 +29,8 @@ TEST_CASE("Menu registers six pages and stages edits until Apply")
 	registerMenu();
 	REQUIRE(simulate("Profiles", "Balanced humanoid"));
 	REQUIRE(simulate("Body regions", ""));
+	REQUIRE(host.discoveries.observe("WolfRace", "Canine_Head") == Region::Head);
+	REQUIRE(simulate("Detected anatomy", "Ignore"));
 	REQUIRE(simulate("General", "Player"));
 	REQUIRE(simulate("Weapons", "Dagger"));
 	REQUIRE(simulate("Addons", "Test_PLD.yaml"));
@@ -39,11 +41,16 @@ TEST_CASE("Menu registers six pages and stages edits until Apply")
 	REQUIRE(simulate("Profiles", "Load##Profile 1"));
 	REQUIRE(simulate("General", "Apply changes"));
 	const auto active = host.current.load();
+	CHECK(active->settings.mappings.at("WolfRace").at("Canine_Head") == Region::Other);
+	REQUIRE(simulate("Detected anatomy", "Reset to automatic"));
+	REQUIRE(simulate("Detected anatomy", "Neck"));
+	REQUIRE(simulate("Detected anatomy", "Apply changes"));
+	CHECK(loadProfile(host.directory / "Active.yaml").mappings.at("WolfRace").at("Canine_Head") == Region::Neck);
 	CHECK_FALSE(active->settings.targets[0].enabled);
 	CHECK_FALSE(active->settings.weaponSpells[2]);
 	CHECK(active->settings.diagnostics);
 	CHECK(active->index.at("NPC Head [Head]").effects.empty());
 	CHECK(active->index.size() == 23);
-	CHECK(loadProfile(host.directory / "Active.yaml") == active->settings);
+	CHECK(loadProfile(host.directory / "Active.yaml") == host.current.load()->settings);
 	std::filesystem::remove_all(host.directory);
 }

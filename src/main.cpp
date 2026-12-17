@@ -52,8 +52,7 @@ namespace pld
 						rule.spell.reset();
 					}
 				}
-				if (!rule.damage && !rule.spell)
-					continue;
+				// Keep unresolved addon nodes reserved so they never inherit a different spell.
 				state.rules.push_back(std::move(rule));
 				state.bindings.push_back(std::move(binding));
 			}

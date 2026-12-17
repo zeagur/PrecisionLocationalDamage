@@ -1,5 +1,7 @@
-﻿.idea
+.idea
 cmake-build-*
 .vs
 bin
 build
+/docs/*
+!/docs/Configuration.md

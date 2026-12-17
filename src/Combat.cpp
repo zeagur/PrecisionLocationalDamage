@@ -93,8 +93,7 @@ namespace pld
 			if (!plan.settings.enabled || !hit.target || !hit.hitRigidBody)
 				return {};
 			const auto* name = hit.hitRigidBody->name.c_str();
-			const auto* bucket = name ? find(plan.index, name) : nullptr;
-			if (!bucket)
+			if (!name || !*name)
 				return {};
 			auto* actor = hit.target->As<RE::Actor>();
 			if (!actor || actor->IsDead())
@@ -102,6 +101,29 @@ namespace pld
 			const auto target = actor->IsPlayerRef() ? Target::Player :
 			                                           (actor->IsPlayerTeammate() ? Target::Teammate : Target::NPC);
 			if (!plan.settings.targets[static_cast<std::size_t>(target)].enabled)
+				return {};
+			std::string_view raceID;
+			Region region = Region::Other;
+			if (plan.settings.automatic) {
+				if (const auto* race = actor->GetRace()) {
+					if (const auto* id = race->GetFormEditorID())
+						raceID = id;
+					if (const auto* data = race->bodyPartData) {
+						using Limb = RE::BGSBodyPartDefs::LIMB_ENUM;
+						const auto matches = [&](Limb part) {
+							const auto* entry = data->parts[part];
+							return entry && entry->targetName.c_str() && std::string_view(name) == entry->targetName.c_str();
+						};
+						if (matches(Limb::kHead))
+							region = Region::Head;
+						else if (matches(Limb::kTorso))
+							region = Region::Torso;
+					}
+				}
+				region = runtime().discoveries.observe(raceID, name, region);
+			}
+			const auto* bucket = plan.resolve(raceID, name, region);
+			if (!bucket)
 				return {};
 			return { actor, bucket, target };
 		}

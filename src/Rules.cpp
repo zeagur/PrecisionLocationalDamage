@@ -33,17 +33,39 @@ namespace pld
 		return p;
 	}
 
-	Index compile(const std::vector<Rule>& rules, const Profile& settings)
+	Index compile(const std::vector<Rule>& rules, const Profile& settings, Defaults* defaults)
 	{
 		Index index;
+		if (defaults) {
+			*defaults = {};
+			for (std::size_t i = 0; i < defaults->size(); ++i)
+				(*defaults)[i].region = static_cast<Region>(i);
+		}
 		for (std::size_t i = 0; i < rules.size(); ++i) {
 			const auto& rule = rules[i];
+			// loadConfig appends the baseline last. Keep a separate template per
+			// region so humanoid-only addons never leak into other skeletons.
+			const bool baseline = rule.source == "Baseline.yaml";
+			const bool active = rule.spell && std::ranges::find(settings.mutedSources, rule.source) == settings.mutedSources.end();
 			for (const auto& node : rule.nodes) {
 				auto& slot = index[node];
-				if (rule.damage)
+				if (!baseline)
+					slot.addon = true;
+				if (rule.damage && (!baseline || !slot.addon || !slot.damage))
 					slot.damage = rule.damage;
-				if (rule.spell && std::ranges::find(settings.mutedSources, rule.source) == settings.mutedSources.end())
+				if (active && (!baseline || !slot.addon))
 					slot.effects.push_back(i);
+				if (baseline && defaults) {
+					for (const auto& [name, region] : humanoid) {
+						if (name != node)
+							continue;
+						auto& base = (*defaults)[static_cast<std::size_t>(region)];
+						if (rule.damage)
+							base.damage = rule.damage;
+						if (active && (base.effects.empty() || base.effects.back() != i))
+							base.effects.push_back(i);
+					}
+				}
 			}
 		}
 		for (const auto& [name, region] : humanoid) {

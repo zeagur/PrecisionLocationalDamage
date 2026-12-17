@@ -1,6 +1,6 @@
 # Precision Locational Damage NG
 
-PLD is a native SKSE plugin for melee contacts reported by [Precision](https://www.nexusmods.com/skyrimspecialedition/mods/72347). Version 3.0.0 is a test build. Use a separate mod-manager profile until you have verified gameplay.
+PLD is a native SKSE plugin for melee contacts reported by [Precision](https://www.nexusmods.com/skyrimspecialedition/mods/72347). Version 3.1.0 is a test build. Use a separate mod-manager profile until you have verified gameplay.
 
 ## Installation
 
@@ -24,12 +24,19 @@ These are the baseline spell settings. The game's conditions and other mods affe
 
 Wounds - Some Improvements is optional. PLD casts eligible addon spells. The addon controls injuries and which actors receive them. PLD adds no injury system or save records.
 
+## Automatic creature detection
+
+The main package recognizes body parts as Precision reports melee contacts. A recognized wolf head inherits the head damage multiplier and the same mace or warhammer power-attack requirement for the debuff. Exact addon rules take priority. Unrecognized parts stay neutral.
+
+To correct a hit, open **Detected anatomy**, expand the race, choose **Change region**, then select the region or **Ignore**. Use **Apply changes** to save the correction for that race and collision name. **Reset to automatic** removes the correction after you apply it. The list of observed hits resets when Skyrim closes. Saved corrections remain available.
+
 ## Menu
 
 | Page | Controls |
 | --- | --- |
 | General | Target groups, damage scales, spell switches, dodge and block protection |
 | Body regions | Base damage, armored damage and spells for each region |
+| Detected anatomy | Review detected parts, correct a region or ignore a contact for one race |
 | Weapons | Spell eligibility by weapon category, including unarmed |
 | Addons | Silence one file's spells and inspect all loaded rules |
 | Profiles | Addon defaults, Balanced preset and three editable slots |
@@ -76,6 +83,6 @@ git -C build/vcpkg checkout --detach FETCH_HEAD
 
 Reload the CMake project. Keep `build/vcpkg` when cleaning build outputs. Use the Release preset for distribution.
 
-See the [configuration reference](docs/Configuration.md), [engineering and test guide](docs/Engineering.md) and [changelog](CHANGELOG.md).
+See the [configuration reference](docs/Configuration.md) and [changelog](CHANGELOG.md).
 
 Based on the original PLD work by Onvil and Team Blackout. Maintained by madophine. Thanks to Precision, SKSE, CommonLib, SKSE Menu Framework and IFrame Generator contributors. Keep the dependency notices and corresponding sources available with releases.

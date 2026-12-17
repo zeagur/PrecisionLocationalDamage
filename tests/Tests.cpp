@@ -207,6 +207,82 @@ TEST_CASE("Balanced can work without addons, legacy defaults are neutral")
 	CHECK(multiplier(p, b, Target::Player, false) == 1);
 }
 
+TEST_CASE("Creature collisions inherit baseline conditions without copying humanoid addons")
+{
+	auto config = loadConfig(PLD_PACKAGE_DIR);
+	REQUIRE(config.warnings.empty());
+	Plan plan;
+	plan.index = compile(config.rules, plan.settings, &plan.defaults);
+	const auto* human = plan.resolve("NordRace", head, Region::Head);
+	const auto* wolf = plan.resolve("WolfRace", "Canine_Head", classify("Canine_Head"));
+	REQUIRE(human);
+	REQUIRE(wolf);
+	CHECK(wolf->damage == human->damage);
+	REQUIRE(wolf->effects == human->effects);
+	REQUIRE(wolf->effects.size() == 1);
+	const auto& rule = config.rules.at(wolf->effects.front());
+	Hit hit;
+	auto allowed = [&] { return eligible(plan.settings, *wolf, Target::NPC, rule, hit); };
+	CHECK_FALSE(allowed());
+	hit.power = true;
+	CHECK_FALSE(allowed());
+	hit.keywordMatch = true;
+	CHECK(allowed());
+	hit.blocked = true;
+	CHECK_FALSE(allowed());
+	hit.blocked = false;
+	hit.dodging = true;
+	CHECK_FALSE(allowed());
+
+	auto custom = effect();
+	custom.nodes = { head };
+	custom.damage = 2.f;
+	config.rules.insert(config.rules.begin(), custom);
+	plan.index = compile(config.rules, plan.settings, &plan.defaults);
+	CHECK(plan.index.at(head).damage == 2.f);
+	CHECK(plan.defaults[0].damage == 1.1f);
+	REQUIRE(plan.defaults[0].effects.size() == 1);
+	CHECK(config.rules.at(plan.defaults[0].effects.front()).source == "Baseline.yaml");
+	plan.settings.mutedSources = { "Baseline.yaml" };
+	plan.index = compile(config.rules, plan.settings, &plan.defaults);
+	CHECK(plan.defaults[0].effects.empty());
+	CHECK(plan.defaults[0].damage == 1.1f);
+}
+
+TEST_CASE("Detection is conservative and saved corrections are scoped to the race")
+{
+	CHECK(classify("Ragdoll_Canine_Head") == Region::Head);
+	CHECK(classify("Sabrecat_Head [Head]") == Region::Head);
+	CHECK(classify("NPC Neck01") == Region::Neck);
+	CHECK(classify("NPC RArm02") == Region::RightArm);
+	CHECK(classify("Canine_LBackLeg1") == Region::LeftLeg);
+	CHECK(classify("SpiderLeg_R[20]01") == Region::RightLeg);
+	CHECK(classify("NPC Head MagicNode [Hmag]") == Region::Other);
+	CHECK(classify("Sabrecat_Head [LEye]") == Region::Other);
+	CHECK(classify("HeadJiggle") == Region::Other);
+	Discoveries cache;
+	CHECK(cache.observe("WolfRace", "Odd", Region::Head) == Region::Head);
+	CHECK(cache.observe("WolfRace", "Odd") == Region::Head);
+	CHECK(cache.observe("DogRace", "Odd") == Region::Other);
+	Anatomy observed;
+	std::size_t seen{};
+	cache.refresh(observed, seen);
+	CHECK(seen == 2);
+	Plan plan;
+	plan.settings = balanced();
+	plan.index = compile({}, plan.settings, &plan.defaults);
+	CHECK_FALSE(plan.resolve("DogRace", "Odd", Region::Other));
+	plan.settings.mappings["DogRace"]["Odd"] = Region::Neck;
+	plan.settings.mappings["WolfRace"]["Odd"] = Region::Other;
+	CHECK_FALSE(plan.resolve("WolfRace", "Odd", Region::Head));
+	const auto* dog = plan.resolve("DogRace", "Odd", Region::Other);
+	REQUIRE(dog);
+	CHECK(dog->region == Region::Neck);
+	plan.settings.automatic = false;
+	CHECK_FALSE(plan.resolve("DogRace", "Odd", Region::Other));
+	CHECK(plan.resolve("NordRace", head, Region::Other));
+}
+
 TEST_CASE_METHOD(Fixture, "Profile round trip and rejected write preserve previous profile")
 {
 	const auto path = dir / "Active.yaml";

@@ -41,8 +41,8 @@ Copy-Item build/release/PrecisionLocationalDamage.pdb (Join-Path $dist "$name.pd
 # Include only the reviewed project files. Never recursively archive a working tree.
 $sourceFiles = @(
     'CMakeLists.txt','CMakePresets.json','vcpkg.json','LICENSE','README.md','CHANGELOG.md','.clang-format','.clang-tidy',
-    'scripts/package.ps1','docs/Configuration.md','docs/Engineering.md',
-    'src/Combat.cpp','src/Config.cpp','src/main.cpp','src/Menu.cpp','src/PCH.h','src/PrecisionAPI.h',
+    'scripts/package.ps1','docs/Configuration.md',
+    'src/Anatomy.cpp','src/Combat.cpp','src/Config.cpp','src/main.cpp','src/Menu.cpp','src/PCH.h','src/PrecisionAPI.h',
     'src/Rules.cpp','src/Rules.h','src/Runtime.h',
     'tests/AddressCheck.cpp','tests/Check.cpp','tests/MenuCheck.cpp','tests/MenuFixture.cpp','tests/PluginCheck.cpp','tests/Tests.cpp',
     'package/PrecisionLocationalDamage.esp','package/SKSE/Plugins/PrecisionLocationalDamage/Baseline.yaml'

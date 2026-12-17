@@ -16,6 +16,8 @@ namespace pld
 		struct Editor
 		{
 			Profile draft;
+			Anatomy observed;
+			std::size_t seen{};
 			std::set<std::string> sources;
 			std::string message;
 		};
@@ -42,7 +44,7 @@ namespace pld
 			ui::Checkbox("Skip spells during dodge invincibility", &p.protectDodges);
 			ui::Checkbox("Skip addon spells on blocked hits (baseline always skips)", &p.protectBlocks);
 			ui::Separator();
-			line("Targets   /   Scale multiplies the final damage for matching nodes.");
+			line("Targets   /   Scale multiplies PLD's contribution for matching nodes.");
 			for (std::size_t i = 0; i < targetNames.size(); ++i) {
 				auto& t = p.targets[i];
 				ui::PushID(targetNames[i]);
@@ -76,6 +78,64 @@ namespace pld
 				ui::Checkbox("Allow addon spells", &z.spells);
 				ui::PopID();
 			}
+		}
+
+		void anatomy()
+		{
+			auto& p = editor.draft;
+			ui::Checkbox("Detect anatomy automatically", &p.automatic);
+			line("Hit a target in melee to discover its parts. Exact addon rules take priority.");
+			line("Choose a region to inherit its baseline damage and effects. Ignore skips PLD.");
+			line("Edit shared multipliers and spell toggles under Body regions.");
+			auto& state = runtime();
+			state.discoveries.refresh(editor.observed, editor.seen);
+			if (editor.seen == Discoveries::limit)
+				line("Session list full. Restart Skyrim to collect new parts.");
+			// Keep saved corrections editable before the first encounter of a new session.
+			const auto plan = state.current.load();
+			auto show = [&](const std::string& race, const std::string& node, std::optional<Region> detected) {
+				ui::PushID(race.c_str());
+				ui::PushID(node.c_str());
+				auto r = p.mappings.find(race);
+				const bool mapped = r != p.mappings.end() && r->second.contains(node);
+				const auto* exact = find(plan->index, node);
+				const auto region = exact ? exact->region : detected.value_or(Region::Other);
+				const auto label = exact && exact->addon ? "Addon" :
+					region == Region::Other ? "Unknown" : regionNames[static_cast<std::size_t>(region)];
+				line(std::format("{}   /   {}   /   {}", race, node, detected ? label : "Saved"));
+				if (mapped) {
+					auto value = r->second.at(node);
+					line(value == Region::Other ? "Ignored" : std::format("Mapped to {}", regionNames[static_cast<std::size_t>(value)]));
+					if (ui::Button("Reset to automatic")) {
+						r->second.erase(node);
+						if (r->second.empty())
+							p.mappings.erase(r);
+					}
+				}
+				if (p.automatic && !(exact && exact->addon) && ui::CollapsingHeader("Change region")) {
+					for (std::size_t i = 0; i < regionNames.size(); ++i) {
+						if (i % 4)
+							ui::SameLine();
+						if (ui::Button(i == static_cast<std::size_t>(Region::Other) ? "Ignore" : regionNames[i]))
+							p.mappings[race][node] = static_cast<Region>(i);
+					}
+				}
+				ui::PopID();
+				ui::PopID();
+			};
+			// Snapshot saved-only keys before editing the draft.
+			Anatomy pending;
+			for (const auto& [race, parts] : p.mappings)
+				for (const auto& [node, region] : parts)
+					if (!editor.observed.contains(race) || !editor.observed.at(race).contains(node))
+						pending[race][node] = region;
+			for (const auto& [race, parts] : pending)
+				for (const auto& entry : parts)
+					show(race, entry.first, std::nullopt);
+			for (const auto& [race, parts] : editor.observed)
+				if (ui::CollapsingHeader(race.c_str()))
+					for (const auto& [node, detected] : parts)
+						show(race, node, detected);
 		}
 
 		void weapons()
@@ -209,6 +269,7 @@ namespace pld
 		SKSEMenuFramework::SetSection("Precision Locational Damage");
 		SKSEMenuFramework::AddSectionItem("General", render<general>);
 		SKSEMenuFramework::AddSectionItem("Body regions", render<regions>);
+		SKSEMenuFramework::AddSectionItem("Detected anatomy", render<anatomy>);
 		SKSEMenuFramework::AddSectionItem("Weapons", render<weapons>);
 		SKSEMenuFramework::AddSectionItem("Addons", render<addons>);
 		SKSEMenuFramework::AddSectionItem("Profiles", render<profiles>);

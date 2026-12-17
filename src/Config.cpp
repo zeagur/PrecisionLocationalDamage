@@ -110,31 +110,12 @@ namespace pld
 		for (const auto& file : files) {
 			const auto name = file.filename().string();
 			try {
-				// Reserve addon nodes before filtering or resolving spells. Muting an addon
-				// must never cause a different effect to start firing in its place.
-				const bool fallback = file == baseline;
-				const auto claimed = fallback ? compile(cfg.rules, {}) : Index{};
 				const auto root = read(file);
 				if (!root.IsSequence())
 					throw Error("expected a YAML sequence");
 				for (std::size_t i = 0; i < root.size(); ++i) {
 					try {
-						auto rule = parse(root[i], name);
-						if (fallback) {
-							Rule damageOnly;
-							damageOnly.source = name;
-							damageOnly.damage = rule.damage;
-							std::erase_if(rule.nodes, [&](const auto& node) {
-								const auto* existing = find(claimed, node);
-								if (existing && !existing->damage && rule.damage)
-									damageOnly.nodes.push_back(node);
-								return existing != nullptr;
-							});
-							if (!damageOnly.nodes.empty())
-								cfg.rules.push_back(std::move(damageOnly));
-						}
-						if (!rule.nodes.empty())
-							cfg.rules.push_back(std::move(rule));
+						cfg.rules.push_back(parse(root[i], name));
 					} catch (const std::exception& e) {
 						cfg.warnings.push_back(name + " rule " + std::to_string(i + 1) + " - " + e.what());
 					}
@@ -152,6 +133,20 @@ namespace pld
 		if (doc["version"].as<int>() != 1)
 			throw Error("unsupported profile version");
 		Profile p;
+		if (doc["automatic"])
+			p.automatic = doc["automatic"].as<bool>();
+		if (const auto entries = doc["mappings"]) {
+			if (!entries.IsSequence() || entries.size() > Discoveries::limit)
+				throw Error("invalid anatomy mappings");
+			for (const auto& row : entries) {
+				auto race = row["race"].as<std::string>();
+				auto node = row["node"].as<std::string>();
+				const auto region = row["region"].as<std::size_t>();
+				if (race.empty() || node.empty() || region >= regionNames.size() ||
+					!p.mappings[race].emplace(node, static_cast<Region>(region)).second)
+					throw Error("invalid anatomy mapping");
+			}
+		}
 		if (doc["weaponSpells"])
 			p.weaponSpells = doc["weaponSpells"].as<decltype(p.weaponSpells)>();
 		p.enabled = doc["enabled"].as<bool>();
@@ -176,6 +171,16 @@ namespace pld
 	{
 		YAML::Node doc;
 		doc["version"] = 1;
+		doc["automatic"] = p.automatic;
+		for (const auto& [race, parts] : p.mappings) {
+			for (const auto& [node, region] : parts) {
+				YAML::Node entry;
+				entry["race"] = race;
+				entry["node"] = node;
+				entry["region"] = static_cast<std::size_t>(region);
+				doc["mappings"].push_back(entry);
+			}
+		}
 		doc["weaponSpells"] = p.weaponSpells;
 		doc["enabled"] = p.enabled;
 		doc["spells"] = p.spells;
