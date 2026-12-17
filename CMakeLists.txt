@@ -2,6 +2,26 @@ cmake_minimum_required(VERSION 3.25)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/vcpkg.json")
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/vcpkg.json" manifest)
 string(JSON version GET "${manifest}" version-string)
+
+# CLion can inject its shared vcpkg into a non-preset profile. Prefer a
+# project-local checkout only when it is detached at our exact baseline.
+if(CMAKE_TOOLCHAIN_FILE)
+    file(TO_CMAKE_PATH "${CMAKE_TOOLCHAIN_FILE}" toolchain_path)
+    set(local_vcpkg "${CMAKE_CURRENT_SOURCE_DIR}/build/vcpkg")
+    if(toolchain_path MATCHES "/[.]vcpkg-clion/vcpkg/scripts/buildsystems/vcpkg[.]cmake$"
+       AND EXISTS "${local_vcpkg}/.git/HEAD" AND EXISTS "${local_vcpkg}/vcpkg.exe")
+        string(JSON baseline GET "${manifest}" builtin-baseline)
+        file(STRINGS "${local_vcpkg}/.git/HEAD" local_revision LIMIT_COUNT 1)
+        if(local_revision STREQUAL baseline)
+            message(STATUS "Using project vcpkg at manifest baseline ${baseline} for CLion")
+            set(CMAKE_TOOLCHAIN_FILE "${local_vcpkg}/scripts/buildsystems/vcpkg.cmake" CACHE FILEPATH "vcpkg toolchain" FORCE)
+            unset(Z_VCPKG_ROOT_DIR CACHE)
+            set(VCPKG_TARGET_TRIPLET x64-windows-static CACHE STRING "vcpkg triplet" FORCE)
+            set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>" CACHE STRING "Static MSVC runtime" FORCE)
+        endif()
+    endif()
+endif()
+
 project(PrecisionLocationalDamage VERSION ${version} LANGUAGES CXX)
 include(CTest)
 set(CMAKE_POLICY_DEFAULT_CMP0135 NEW)

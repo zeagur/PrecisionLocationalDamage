@@ -6,8 +6,5 @@
     "name" : "spdlog",
     "default-features" : false,
     "features" : [ "wchar" ]
-  }, {
-    "name" : "yaml-cpp",
-    "version>=" : "0.8.0#1"
-  } ]
+  }, "yaml-cpp" ]
 }

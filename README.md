@@ -62,6 +62,20 @@ The script creates main and framework-only ZIPs, source ZIP, symbols and checksu
 
 Debug and symbols presets use separate build directories. For standalone core tests, configure a separate build with `-DPLD_PLUGIN=OFF`.
 
+### CLion on Windows
+
+Use an x64 Visual Studio toolchain. If CLion injects an older `.vcpkg-clion` checkout, the project recognizes a bootstrapped vcpkg in `build/vcpkg` checked out at the exact manifest baseline (detached HEAD). This leaves the shared installation alone. To recreate that local checkout when the directory is absent, run from the repository root:
+
+```powershell
+$baseline = (Get-Content vcpkg.json -Raw | ConvertFrom-Json).'builtin-baseline'
+git init build/vcpkg
+git -C build/vcpkg fetch --depth 1 https://github.com/microsoft/vcpkg.git $baseline
+git -C build/vcpkg checkout --detach FETCH_HEAD
+./build/vcpkg/bootstrap-vcpkg.bat -disableMetrics
+```
+
+Reload the CMake project. Keep `build/vcpkg` when cleaning build outputs. Use the Release preset for distribution.
+
 See the [configuration reference](docs/Configuration.md), [engineering and test guide](docs/Engineering.md) and [changelog](CHANGELOG.md).
 
 Based on the original PLD work by Onvil and Team Blackout. Maintained by madophine. Thanks to Precision, SKSE, CommonLib, SKSE Menu Framework and IFrame Generator contributors. Keep the dependency notices and corresponding sources available with releases.
